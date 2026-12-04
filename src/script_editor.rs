@@ -936,7 +936,7 @@ impl Editor {
         let bracket_pair = pre_cursor_byte.and_then(|cb| decor::matching_pair(&buf.text, cb));
 
         // ----------------------------------------- Code Canvas + Overview Ruler + Bottom Problems Drawer + Status Footer
-        let mobile = cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
+        let mobile = cfg!(any(target_os = "android", target_os = "ios")) || rustudio_core::rustudio_settings::mobile_ui();
         let touch_scroll_mode = mobile && !self.mobile_ui.script_touch_select;
         let full_avail = ui.available_rect_before_wrap();
         let compact_mobile = mobile && full_avail.height() < 180.0;

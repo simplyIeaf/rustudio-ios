@@ -62,6 +62,8 @@ pub struct Dialogs {
     pending_bytes: Option<(Purpose, Receiver<Option<(String, Vec<u8>)>>)>,
     #[cfg(target_arch = "wasm32")]
     pending_multi_bytes: Option<(Purpose, Receiver<Vec<(String, Vec<u8>)>>)>,
+    #[cfg(target_os = "ios")]
+    ios: Option<crate::ios_picker::Picker>,
     /// Repainted when a dialog closes (the UI may be idle meanwhile).
     pub ctx: Option<egui::Context>,
 }
@@ -75,6 +77,8 @@ impl Dialogs {
             pending_bytes: None,
             #[cfg(target_arch = "wasm32")]
             pending_multi_bytes: None,
+            #[cfg(target_os = "ios")]
+            ios: None,
             ctx: Some(ctx),
         }
     }
@@ -89,7 +93,7 @@ impl Dialogs {
     }
 
     /// Opens `dialog`; false (and nothing happens) while another is open.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
     pub fn start(&mut self, purpose: Purpose, dialog: rfd::AsyncFileDialog, kind: Kind) -> bool {
         if self.busy() {
             return false;
@@ -114,6 +118,48 @@ impl Dialogs {
         }
         self.pending = Some((purpose, rx));
         true
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn start(&mut self, purpose: Purpose, dialog: rfd::AsyncFileDialog, kind: Kind) -> bool {
+        if self.busy() {
+            return false;
+        }
+        let (tx, rx) = channel();
+        let folder = matches!(kind, Kind::PickFolder);
+        let save = matches!(kind, Kind::SaveFile);
+        self.ios = Some(crate::ios_picker::Picker::new(dialog, folder, save, crate::ios_picker::Reply::One(tx)));
+        self.pending = Some((purpose, rx));
+        true
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn start_multi(&mut self, purpose: Purpose, dialog: rfd::AsyncFileDialog) -> bool {
+        if self.busy() {
+            return false;
+        }
+        let (tx, rx) = channel();
+        self.ios = Some(crate::ios_picker::Picker::new(dialog, false, false, crate::ios_picker::Reply::Many(tx)));
+        self.pending_multi = Some((purpose, rx));
+        true
+    }
+
+    #[cfg(target_os = "ios")]
+    pub fn show(&mut self) {
+        let Some(ctx) = self.ctx.clone() else {
+            return;
+        };
+        let Some(picker) = self.ios.as_mut() else {
+            return;
+        };
+        let outcome = picker.show(&ctx);
+        if matches!(outcome, crate::ios_picker::Outcome::Open) {
+            return;
+        }
+        if let Some(picker) = self.ios.take() {
+            picker.finish(outcome);
+        }
+        ctx.request_repaint();
     }
 
     /// Opens a browser file picker on `wasm32`, reading the selected file's bytes.
@@ -143,7 +189,7 @@ impl Dialogs {
     }
 
     /// Opens a multi-file picker dialog.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
     pub fn start_multi(&mut self, purpose: Purpose, dialog: rfd::AsyncFileDialog) -> bool {
         if self.busy() {
             return false;

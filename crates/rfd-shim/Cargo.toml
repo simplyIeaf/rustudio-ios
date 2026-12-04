@@ -1,0 +1,9 @@
+[package]
+name = "rfd-shim"
+version = "0.0.1"
+edition = "2021"
+license = "GPL-3.0-only"
+publish = false
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+rfd = "0.15"

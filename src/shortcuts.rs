@@ -180,7 +180,7 @@ pub fn builtin_actions() -> &'static [BuiltinAction] {
 
 fn build_catalog() -> Vec<BuiltinAction> {
     let mut out: Vec<BuiltinAction> = EDITOR_ACTIONS.to_vec();
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     out.push(BuiltinAction {
         id: "exit_viewport_fullscreen",
         name: "Exit Viewport Fullscreen",

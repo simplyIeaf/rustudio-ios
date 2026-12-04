@@ -20,8 +20,31 @@ static HAPTICS_ENABLED: AtomicBool = AtomicBool::new(true);
 static ORIENTATION_MODE: AtomicU8 = AtomicU8::new(0);
 static LAST_CLIPBOARD: Mutex<String> = Mutex::new(String::new());
 
+#[cfg(target_os = "ios")]
+fn native_safe_insets(ppp: f32) -> Option<[f32; 4]> {
+    rustudio_core::ios::safe_insets(ppp)
+}
+
+#[cfg(not(target_os = "ios"))]
+fn native_safe_insets(_ppp: f32) -> Option<[f32; 4]> {
+    None
+}
+
+#[cfg(target_os = "ios")]
+fn native_ime_height(ppp: f32) -> Option<f32> {
+    Some(rustudio_core::ios::keyboard_height(ppp))
+}
+
+#[cfg(not(target_os = "ios"))]
+fn native_ime_height(_ppp: f32) -> Option<f32> {
+    None
+}
+
 /// Returns `[left, top, right, bottom]` safe-area insets in logical egui points.
 pub fn safe_insets_dp(_ppp: f32) -> [f32; 4] {
+    if let Some(insets) = native_safe_insets(_ppp) {
+        return insets;
+    }
     #[cfg(target_arch = "wasm32")]
     {
         if let Some(win) = web_sys::window() {
@@ -45,6 +68,9 @@ pub fn safe_insets_dp(_ppp: f32) -> [f32; 4] {
 }
 
 pub fn ime_height_dp(_ppp: f32) -> f32 {
+    if let Some(height) = native_ime_height(_ppp) {
+        return height;
+    }
     #[cfg(target_arch = "wasm32")]
     {
         if let Some(win) = web_sys::window() {

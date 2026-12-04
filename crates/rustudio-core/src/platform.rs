@@ -12,7 +12,7 @@ pub fn resident_bytes() -> Option<u64> {
         let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
         Some(pages * u64::try_from(page).ok()?)
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     {
         // SAFETY: task_info on our own task, into a buffer of the size given.
         unsafe {
@@ -58,7 +58,7 @@ pub fn resident_bytes() -> Option<u64> {
                 .then_some(pmc.working_set_size as u64)
         }
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "ios", windows)))]
     {
         None
     }
@@ -99,7 +99,15 @@ pub fn low_memory() -> bool {
             })
             .is_some_and(|available| available < 256 * 1024)
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
+    #[cfg(target_os = "ios")]
+    {
+        unsafe extern "C" {
+            fn os_proc_available_memory() -> usize;
+        }
+        let available = unsafe { os_proc_available_memory() };
+        available != 0 && available < 256 * 1024 * 1024
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "ios")))]
     {
         false
     }
@@ -116,6 +124,53 @@ pub fn load_average() -> String {
         }
     }
     "?".into()
+}
+
+/// Opens a file or folder with the system's default handler (the Files app on iOS).
+pub fn open_path(path: &Path) -> std::io::Result<()> {
+    #[cfg(target_os = "ios")]
+    {
+        if crate::ios::open_path(path) {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("the Files app could not be opened"))
+        }
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        let opener = if cfg!(windows) {
+            "explorer"
+        } else if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        std::process::Command::new(opener).arg(path).spawn().map(|_| ())
+    }
+}
+
+/// Opens a web address in the default browser.
+pub fn open_url(url: &str) -> std::io::Result<()> {
+    #[cfg(target_os = "ios")]
+    {
+        if crate::ios::open_url(url) {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("the address could not be opened"))
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd").args(["/C", "start", "", url]).spawn().map(|_| ())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(url).spawn().map(|_| ())
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "windows", target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open").arg(url).spawn().map(|_| ())
+    }
 }
 
 /// Whether `a` and `b` name the same file or folder: on a case-insensitive
@@ -206,9 +261,24 @@ fn trash_item(path: &Path) -> Result<Option<std::path::PathBuf>, String> {
 /// System fonts for the symbols and scripts rustudio's own fonts lack, in
 /// the order to try them.
 pub fn fallback_font_files() -> &'static [&'static str] {
-    if cfg!(target_os = "macos") {
+    #[cfg(target_os = "ios")]
+    {
+        static FILES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
+        FILES
+            .get_or_init(|| {
+                crate::ios::font_files()
+                    .into_iter()
+                    .map(|p| &*Box::leak(p.to_string_lossy().into_owned().into_boxed_str()))
+                    .collect()
+            })
+            .as_slice()
+    }
+    #[cfg(target_os = "macos")]
+    {
         &["/System/Library/Fonts/Apple Symbols.ttf", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf"]
-    } else {
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    {
         &[
             "/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf",
             "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",

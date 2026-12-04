@@ -12,7 +12,7 @@ egui = "0.36"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 log = "0.4"
-rfd = "0.15"
+rfd = { path = "../rfd-shim", package = "rfd-shim" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 pollster = "0.4"

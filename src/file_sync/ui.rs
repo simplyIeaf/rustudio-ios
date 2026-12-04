@@ -106,8 +106,7 @@ enum Action {
 }
 
 fn open_in_file_manager(dir: &std::path::Path) {
-    let opener = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let _ = std::process::Command::new(opener).arg(dir).spawn();
+    let _ = rustudio_core::platform::open_path(dir);
 }
 
 impl Editor {

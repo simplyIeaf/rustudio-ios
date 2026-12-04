@@ -56,6 +56,8 @@ pub mod device_sim;
 pub mod coverage;
 pub mod explorer;
 pub mod file_dialog;
+#[cfg(target_os = "ios")]
+mod ios_picker;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hypr;
 pub mod studio_settings;

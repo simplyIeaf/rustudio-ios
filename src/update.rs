@@ -85,7 +85,7 @@ impl Updater {
     pub fn start() -> Self {
         let stage = Arc::new(Mutex::new(Stage::Checking));
         // RUSTUDIO_NO_UPDATE_CHECK / RUSTUDIO_UI_SHOTS, or the rustudio option.
-        let off = !rustudio_core::rustudio_settings::update_check();
+        let off = cfg!(target_os = "ios") || !rustudio_core::rustudio_settings::update_check();
         if off {
             *stage.lock().unwrap() = Stage::Current;
         } else {

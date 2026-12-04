@@ -79,12 +79,7 @@ impl Editor {
                 }
                 SuiteAction::OpenSuiteFolder(dir) => {
                     let _ = std::fs::create_dir_all(&dir);
-                    #[cfg(target_os = "macos")]
-                    let _ = std::process::Command::new("open").arg(&dir).spawn();
-                    #[cfg(target_os = "windows")]
-                    let _ = std::process::Command::new("explorer").arg(&dir).spawn();
-                    #[cfg(all(unix, not(target_os = "macos")))]
-                    let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
+                    let _ = rustudio_core::platform::open_path(&dir);
                 }
             }
         }

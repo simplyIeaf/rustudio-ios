@@ -1318,6 +1318,8 @@ impl Editor {
     /// A file dialog closed: act on its answer.
     pub fn poll_file_dialogs(&mut self) {
         use crate::file_dialog::Purpose;
+        #[cfg(target_os = "ios")]
+        self.dialogs.show();
         #[cfg(target_arch = "wasm32")]
         if let Some((purpose, file)) = self.dialogs.poll_bytes() {
             if let Some((name, bytes)) = file {
@@ -2388,6 +2390,12 @@ impl Editor {
     /// Starts a new rustudio on what's open now (the live Team Create
     /// session, the file or project folder, or a Roblox place's local copy)
     /// and exits this one.
+    #[cfg(target_os = "ios")]
+    fn restart(&mut self) {
+        self.error("Restarting isn't possible on iOS. Close rustudio and open it again.".to_string());
+    }
+
+    #[cfg(not(target_os = "ios"))]
     fn restart(&mut self) {
         let mut args: Vec<String> = Vec::new();
         if let Some((universe, place)) = self.live_team_create_ids() {

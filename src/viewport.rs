@@ -570,7 +570,7 @@ impl Editor {
     }
 
     fn handle_at(&self, rect: Rect, handles: &[(Handle, Vec<Pos2>)], p: Pos2) -> Option<Handle> {
-        let touch = cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
+        let touch = cfg!(any(target_os = "android", target_os = "ios")) || rustudio_core::rustudio_settings::mobile_ui();
         let hit_px = if touch {
             mech::GIZMO_HIT_PX.max(32.0)
         } else {
@@ -1280,7 +1280,7 @@ impl Editor {
         // nor on touchscreens where fingers don't hover and dragging the camera
         // would otherwise flash hover highlights over every part under the thumb.)
         let in_play = driving;
-        let touch_ui = cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
+        let touch_ui = cfg!(any(target_os = "android", target_os = "ios")) || rustudio_core::rustudio_settings::mobile_ui();
         let roblox_dragger_idle = !self.native_tool_loaded(crate::plugin_host::builtin_suite::DRAGGERS_ID)
             && self.tool == Tool::None;
         self.hover = if hover_handle.is_none()
@@ -1480,7 +1480,7 @@ impl Editor {
         }
         // -------------------------------------------------- select & gizmo
         let touch_look_mode =
-            cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
+            cfg!(any(target_os = "android", target_os = "ios")) || rustudio_core::rustudio_settings::mobile_ui();
         let customizing = self.mobile_ui.customize_mode;
         let box_select_active = touch_look_mode && self.mobile_ui.box_select_mode;
         let primary_drag = resp.dragged_by(PointerButton::Primary)
@@ -1862,7 +1862,7 @@ impl Editor {
             self.draw_selection(&painter, rect);
         }
         if let Some(pick) = self.props.ref_pick.as_ref() {
-            let msg = if cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui() {
+            let msg = if cfg!(any(target_os = "android", target_os = "ios")) || rustudio_core::rustudio_settings::mobile_ui() {
                 format!("Pick {} for {} — tap in Explorer or Viewport", pick.expected_class, pick.prop)
             } else {
                 format!(

@@ -809,7 +809,7 @@ impl Editor {
         let screen = ctx.content_rect();
         let insets = crate::android_bridge::safe_insets_dp(ctx.pixels_per_point());
         let ime_h = crate::android_bridge::ime_height_dp(ctx.pixels_per_point());
-        let touch = cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
+        let touch = cfg!(any(target_os = "android", target_os = "ios")) || rustudio_core::rustudio_settings::mobile_ui();
         let narrow = screen.width() < 680.0;
 
         let clamp_i8 = |v: f32| v.clamp(0.0, 120.0).round() as i8;
@@ -2172,7 +2172,7 @@ struct CardSize {
 /// keep the exact `CARD_W = 176`, `THUMB_H = 112`, `GAP = 16` geometry; narrow
 /// phone widths scale cards cleanly to 2 balanced columns edge-to-edge.
 fn grid_metrics(ui: &egui::Ui) -> (usize, CardSize) {
-    let touch = cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
+    let touch = cfg!(any(target_os = "android", target_os = "ios")) || rustudio_core::rustudio_settings::mobile_ui();
     let title_pt = if touch { 15.0 } else { 13.5 };
     let sub_pt = if touch { 12.5 } else { 11.5 };
     let footer_h = if touch { 54.0 } else { 50.0 };

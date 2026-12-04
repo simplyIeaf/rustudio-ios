@@ -42,7 +42,7 @@ glam = { version = "0.30", features = ["bytemuck"] }
 bytemuck = { version = "1", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 flate2 = "1"
-rfd = "0.15"
+rfd = { path = "crates/rfd-shim", package = "rfd-shim" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 rapier3d = { version = "0.36", features = ["parallel", "profiler"] }

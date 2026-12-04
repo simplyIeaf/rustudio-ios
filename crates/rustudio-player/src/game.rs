@@ -200,7 +200,7 @@ impl Game {
             return true;
         }
         self.device.is_none()
-            && (cfg!(target_os = "android")
+            && (cfg!(any(target_os = "android", target_os = "ios"))
                 || (cfg!(target_arch = "wasm32")
                     && rustudio_core::rustudio_settings::mobile_ui()))
     }

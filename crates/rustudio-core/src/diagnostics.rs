@@ -27,15 +27,8 @@ pub fn path() -> Option<&'static Path> {
 pub fn open_folder() -> io::Result<()> {
     let dir = dir();
     fs::create_dir_all(&dir)?;
-    let opener = if cfg!(windows) {
-        "explorer"
-    } else if cfg!(target_os = "macos") {
-        "open"
-    } else {
-        "xdg-open"
-    };
     if std::env::var_os("RUSTUDIO_NO_OPEN").is_none() {
-        std::process::Command::new(opener).arg(dir).spawn()?;
+        crate::platform::open_path(&dir)?;
     }
     Ok(())
 }

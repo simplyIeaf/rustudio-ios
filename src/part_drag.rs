@@ -1627,7 +1627,7 @@ impl Editor {
     /// (measured: a 202x161 panel 9 px from the corner, 27 px rows, rgb
     /// 32,34,39 behind, key chips rgb 106,111,129).
     pub(crate) fn draw_drag_hotkeys(&self, painter: &egui::Painter, rect: Rect) {
-        if cfg!(target_os = "android")
+        if cfg!(any(target_os = "android", target_os = "ios"))
             || rustudio_core::rustudio_settings::mobile_ui()
             || HOTKEY_HELP_HIDDEN.load(std::sync::atomic::Ordering::Relaxed)
         {

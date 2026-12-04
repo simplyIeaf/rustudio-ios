@@ -1021,7 +1021,7 @@ pub fn log_view(ui: &mut egui::Ui, st: &mut OutputState, log: &[LogLine]) -> usi
         let view = ui.clip_rect();
         // Under the lines (they only sense hover), above nothing: the
         // scroll bar is added after and stays on top.
-        let mobile = cfg!(target_os = "android") || rustudio_core::rustudio_settings::mobile_ui();
+        let mobile = cfg!(any(target_os = "android", target_os = "ios")) || rustudio_core::rustudio_settings::mobile_ui();
         let drag_select = !mobile || st.touch_select;
         let log_sense = if drag_select {
             Sense::click_and_drag()
