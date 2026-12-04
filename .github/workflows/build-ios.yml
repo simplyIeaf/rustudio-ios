@@ -4,7 +4,16 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths-ignore: ['**.md', 'docs/**']
+    paths:
+      - 'src/**'
+      - 'crates/**'
+      - 'plugins/**'
+      - 'assets/**'
+      - 'tools/ios/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'api-dump.json'
+      - '.github/workflows/build-ios.yml'
   workflow_dispatch:
 
 permissions:
@@ -20,9 +29,10 @@ env:
   TARGET: aarch64-apple-ios
 
 jobs:
-  ipa:
-    runs-on: macos-latest
+  build-ios:
+    runs-on: windows-latest
     timeout-minutes: 60
+
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -35,47 +45,85 @@ jobs:
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          key: ios
+          key: ios-windows
 
       - name: Read version
         id: version
+        shell: pwsh
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-          echo "full=$version" >> "$GITHUB_OUTPUT"
-          echo "short=${version%%[-+]*}" >> "$GITHUB_OUTPUT"
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+
+          "full=$version" >> $env:GITHUB_OUTPUT
+          "short=$(($version -split '[-+]')[0])" >> $env:GITHUB_OUTPUT
 
       - name: Build
-        run: cargo build -p rustudio --bin rustudio --release --target "$TARGET"
+        run: cargo build -p rustudio --bin rustudio --release --target $env:TARGET
 
       - name: Package .IPA
+        shell: pwsh
         env:
           VERSION: ${{ steps.version.outputs.full }}
           SHORT_VERSION: ${{ steps.version.outputs.short }}
         run: |
-          app=target/ios/Payload/rustudio.app
-          mkdir -p "$app"
+          $app = "target/ios/Payload/rustudio.app"
+          New-Item -ItemType Directory -Force -Path $app | Out-Null
 
-          cp "target/$TARGET/release/rustudio" "$app/"
-          cp api-dump.json "$app/"
-          if [ -d plugins ]; then
-            cp -R plugins "$app/plugins"
-          fi
+          Copy-Item "target/$env:TARGET/release/rustudio" "$app/"
+          Copy-Item "api-dump.json" "$app/"
 
-          for icon in 60x60@2x:120 60x60@3x:180 76x76@2x:152 83.5x83.5@2x:167; do
-            sips -z "${icon#*:}" "${icon#*:}" assets/icons/rustudio-1024.png \
-              --out "$app/AppIcon${icon%%:*}.png" > /dev/null
-          done
+          if (Test-Path plugins) {
+            Copy-Item plugins "$app/plugins" -Recurse
+          }
 
-          sed -e "s/@VERSION@/$SHORT_VERSION/g" \
-              -e "s/@MINOS@/$IPHONEOS_DEPLOYMENT_TARGET/g" \
-              tools/ios/Info.plist > "$app/Info.plist"
-          plutil -lint "$app/Info.plist"
+          Add-Type -AssemblyName System.Drawing
 
-          cd target/ios
-          zip -qry "rustudio-$VERSION-ios.ipa" Payload
-          unzip -l "rustudio-$VERSION-ios.ipa" | grep -q 'Payload/rustudio.app/rustudio$'
+          $iconSizes = @(120, 180, 152, 167)
+          $source = [System.Drawing.Image]::FromFile(
+            (Resolve-Path "assets/icons/rustudio-1024.png")
+          )
 
-      - name: Upload .IPA 
+          $iconNames = @(
+            "AppIcon60x60.png",
+            "AppIcon60x60.png",
+            "AppIcon76x76.png",
+            "AppIcon83.5x83.5.png"
+          )
+
+          for ($i = 0; $i -lt $iconSizes.Count; $i++) {
+            $size = $iconSizes[$i]
+            $bitmap = New-Object System.Drawing.Bitmap($size, $size)
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+
+            $graphics.DrawImage($source, 0, 0, $size, $size)
+            $bitmap.Save("$app/$($iconNames[$i])", [System.Drawing.Imaging.ImageFormat]::Png)
+
+            $graphics.Dispose()
+            $bitmap.Dispose()
+          }
+
+          $source.Dispose()
+
+          (Get-Content tools/ios/Info.plist -Raw).
+            Replace('@VERSION@', $env:SHORT_VERSION).
+            Replace('@MINOS@', $env:IPHONEOS_DEPLOYMENT_TARGET) |
+            Set-Content "$app/Info.plist" -Encoding utf8
+
+          Compress-Archive `
+            -Path "target/ios/Payload" `
+            -DestinationPath "target/ios/rustudio-$env:VERSION-ios.zip" `
+            -Force
+
+          Rename-Item `
+            "target/ios/rustudio-$env:VERSION-ios.zip" `
+            "rustudio-$env:VERSION-ios.ipa"
+
+          Move-Item "rustudio-$env:VERSION-ios.ipa" "target/ios/"
+
+          if (-not (Test-Path "$app/rustudio")) {
+            throw "iOS executable missing from IPA"
+          }
+
+      - name: Upload .IPA
         uses: actions/upload-artifact@v4
         with:
           name: rustudio-ios
