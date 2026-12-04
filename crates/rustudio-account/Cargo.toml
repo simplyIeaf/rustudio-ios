@@ -20,6 +20,9 @@ ureq = { version = "3", features = ["json"] }
 dirs = "6"
 tungstenite = { version = "0.30", features = ["rustls-tls-native-roots"] }
 
+[target.'cfg(target_os = "ios")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["protected"] }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"
 wasm-bindgen = "0.2"
