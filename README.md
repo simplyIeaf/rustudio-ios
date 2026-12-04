@@ -18,7 +18,7 @@ Open, edit, and save Roblox places directly on your iOS device. Test your creati
 
 ![Playing a test place in rustudio](docs/images/play.png)
 
-> Contributions are welcome, please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a pull request. You can also join our [Discord server](https://discord.gg/8EX6cpgsRx) for help, discussions, and bug reports.
+> You can join our [Discord server](https://discord.gg/8EX6cpgsRx) for help, discussions, and bug reports
 
 ## Features
 
@@ -81,34 +81,17 @@ To access cloud places, private assets, and other account features, sign in with
 Alternatively, you can provide your `.ROBLOSECURITY` cookie.
 See [docs/AUTH.md](docs/AUTH.md) for more information.
 
-## Credits & Acknowledgements
-
-See [CREDITS.md](CREDITS.md) for asset attributions, licenses, and vendored crate references.
-
-## Contributing
-
-Contributions are welcome! Before submitting a pull request, please read [CONTRIBUTING.md](CONTRIBUTING.md).
-
-It covers:
-
-- iOS build setup.
-- Mobile development guidelines.
-- Graphics and rendering requirements.
-- Testing requirements.
-- Pull request guidelines.
-
 ## Documentation
 
 | Document | Description |
 |---|---|
-| [Contributing](CONTRIBUTING.md) | Contribution guidelines and pull request checklist. |
 | [iOS Documentation](docs/IOS.md) | iOS build setup, packaging, signing, and device installation. |
 | [Developing](docs/DEVELOPING.md) | Workspace structure, command-line options, and tests. |
 | [Mechanics](docs/MECHANICS.md) | Tuning values and their sources. |
 | [Engine Gaps](docs/ENGINE-GAPS.md) | Missing and unsupported Luau engine APIs. |
 | [Team Create](docs/TEAMCREATE.md) | Team Create protocol and networking. |
 
-## Roblox Terms of Use & Compliance Policy
+## Roblox TOS
 
 We strictly respect Roblox's Terms of Use and **do not tolerate** rule-breaking, unauthorized live-server Roblox clients, game ripping (`saveinstance`), or anti-cheat/DRM circumvention. This repository is strictly for legitimate local editing, local Play testing, and authorized Roblox Cloud / Team Create workflows. We do not support or associate with forks or contributors that violate Roblox's Terms of Use.
 
