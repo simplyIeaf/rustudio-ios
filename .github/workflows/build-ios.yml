@@ -16,23 +16,67 @@ concurrency:
 
 env:
   CARGO_INCREMENTAL: 0
+  IPHONEOS_DEPLOYMENT_TARGET: '15.0'
+  TARGET: aarch64-apple-ios
 
 jobs:
   ipa:
-    name: Build .ipa
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-ios
-      - uses: Swatinem/rust-cache@v2
+          targets: ${{ env.TARGET }}
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
         with:
           key: ios
-      - name: Build rustudio.ipa
-        run: sh tools/ios/bundle.sh
-      - uses: actions/upload-artifact@v4
+
+      - name: Read version
+        id: version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          echo "full=$version" >> "$GITHUB_OUTPUT"
+          echo "short=${version%%[-+]*}" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: cargo build -p rustudio --bin rustudio --release --target "$TARGET"
+
+      - name: Package .IPA
+        env:
+          VERSION: ${{ steps.version.outputs.full }}
+          SHORT_VERSION: ${{ steps.version.outputs.short }}
+        run: |
+          app=target/ios/Payload/rustudio.app
+          mkdir -p "$app"
+
+          cp "target/$TARGET/release/rustudio" "$app/"
+          cp api-dump.json "$app/"
+          if [ -d plugins ]; then
+            cp -R plugins "$app/plugins"
+          fi
+
+          for icon in 60x60@2x:120 60x60@3x:180 76x76@2x:152 83.5x83.5@2x:167; do
+            sips -z "${icon#*:}" "${icon#*:}" assets/icons/rustudio-1024.png \
+              --out "$app/AppIcon${icon%%:*}.png" > /dev/null
+          done
+
+          sed -e "s/@VERSION@/$SHORT_VERSION/g" \
+              -e "s/@MINOS@/$IPHONEOS_DEPLOYMENT_TARGET/g" \
+              tools/ios/Info.plist > "$app/Info.plist"
+          plutil -lint "$app/Info.plist"
+
+          cd target/ios
+          zip -qry "rustudio-$VERSION-ios.ipa" Payload
+          unzip -l "rustudio-$VERSION-ios.ipa" | grep -q 'Payload/rustudio.app/rustudio$'
+
+      - name: Upload .IPA 
+        uses: actions/upload-artifact@v4
         with:
           name: rustudio-ios
           path: target/ios/*.ipa
