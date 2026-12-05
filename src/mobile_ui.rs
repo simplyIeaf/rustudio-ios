@@ -524,7 +524,16 @@ impl Editor {
         } else {
             0.0
         };
-        let bounds = safe_bounds(screen, insets, drawer_w);
+        let bounds = {
+            let b = safe_bounds(screen, insets, drawer_w);
+            [
+                b[0].max(rect.min.x + 6.0),
+                b[1].max(rect.min.y + 6.0),
+                b[2].min(rect.max.x - 6.0),
+                b[3].min(rect.max.y - 6.0),
+            ]
+        };
+        let fit = (rect.width().min(rect.height()) / 480.0).clamp(0.55, 1.0);
 
         // Read Joystick config from layout.
         let (j_vis, j_pl, j_rad, j_hit, j_dyn, j_op) = self
@@ -556,9 +565,9 @@ impl Editor {
             })
             .unwrap_or((true, WidgetPlacement::new(rustudio_core::mobile_layout::AnchorH::Right, rustudio_core::mobile_layout::AnchorV::Bottom, 80.0, 62.0), 46.0, false, 0.88));
 
-        let pad_r = (j_rad * j_pl.scale * if compact { 0.86 } else { 1.0 }).clamp(34.0, 88.0);
+        let pad_r = (j_rad * j_pl.scale * fit * if compact { 0.86 } else { 1.0 }).clamp(24.0, 88.0);
         let knob_r = (pad_r * 0.41).clamp(14.0, 34.0);
-        let hit_pad = (j_hit * if compact { 0.72 } else { 1.0 }).clamp(16.0, 120.0);
+        let hit_pad = (j_hit * fit * if compact { 0.72 } else { 1.0 }).clamp(12.0, 120.0);
 
         let ring_size = [pad_r * 2.0, pad_r * 2.0];
         let [jx, jy] = j_pl.resolve_top_left(bounds, ring_size);
@@ -571,7 +580,7 @@ impl Editor {
             Pos2::new((rest_center.x + pad_r + hit_pad).min(rect.max.x - 2.0), (rest_center.y + pad_r + (hit_pad * 0.6).min(48.0)).min(rect.max.y - 2.0)),
         );
 
-        let alt_btn_sz = (a_sz * a_pl.scale * if compact { 0.91 } else { 1.0 }).clamp(34.0, 72.0);
+        let alt_btn_sz = (a_sz * a_pl.scale * fit * if compact { 0.91 } else { 1.0 }).clamp(26.0, 72.0);
         // Connected rocker capsule: Up and Down touch seamlessly at the center divider.
         let alt_size = if a_horiz {
             [alt_btn_sz * 2.0, alt_btn_sz]

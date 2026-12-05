@@ -937,8 +937,7 @@ impl Editor {
             return;
         }
         self.cloud.warmup = Some((since, frames));
-        let name = if self.game.doc.title.is_empty() { "place".to_string() } else { self.game.doc.title.clone() };
-        let width = (ctx.content_rect().width() - 48.0).clamp(240.0, 360.0);
+        let width = (ctx.content_rect().width() - 48.0).clamp(140.0, 180.0);
         egui::Modal::new(egui::Id::new("place_warmup_modal"))
             .frame(
                 egui::Frame::new()
@@ -950,12 +949,11 @@ impl Editor {
             .show(ctx, |ui| {
                 ui.set_width(width);
                 ui.vertical_centered(|ui| {
-                    ui.label(RichText::new(&name).size(17.0).strong().color(theme::TEXT));
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(RichText::new("Loading the world…").color(theme::TEXT_DIM));
-                    });
+                    ui.add_space(6.0);
+                    ui.spinner();
+                    ui.add_space(8.0);
+                    ui.label(RichText::new("Loading...").size(15.0).color(theme::TEXT));
+                    ui.add_space(6.0);
                 });
             });
         ctx.request_repaint();

@@ -3045,6 +3045,15 @@ impl eframe::App for RustudioApp {
                 }
             }
         }
+        #[cfg(target_os = "ios")]
+        {
+            raw.events.retain(|event| !matches!(event, egui::Event::PointerGone));
+            ctx.options_mut(|options| {
+                options.input_options.max_click_dist = 14.0;
+                options.input_options.max_click_duration = 1.2;
+            });
+            ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 3600.0);
+        }
         // A scripted run's window on Windows sits on the real desktop: the
         // person's (or an idle session's) mouse pointer over it would hover
         // and click like the script (a ribbon tooltip in a screenshot). Linux

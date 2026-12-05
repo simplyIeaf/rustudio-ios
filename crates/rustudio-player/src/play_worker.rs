@@ -1140,9 +1140,7 @@ impl Game {
             return;
         };
         threaded.pending = Some(reply);
-        if matches!(threaded.receive(self, host, Join::Block), Receive::Available) {
-            self.play_thread = Some(threaded);
-        }
+        self.play_thread = Some(threaded);
     }
 
     pub fn has_play_worker(&self) -> bool {
