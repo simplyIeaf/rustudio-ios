@@ -5217,7 +5217,7 @@ impl Editor {
                                                 .corner_radius(CornerRadius::same(8));
                                                 if ui.add_sized([res_w, 30.0], btn).clicked() {
                                                     android_bridge::haptic(HapticKind::Tick);
-                                                    let res_def = if cfg!(any(target_os = "android", target_os = "ios")) { "50" } else { "100" };
+                                                    let res_def = if cfg!(target_os = "android") { "50" } else { "100" };
                                                     rustudio_core::rustudio_settings::set_choice("resolution", id, res_def);
                                                     rustudio_core::rustudio_settings::flush();
                                                 }

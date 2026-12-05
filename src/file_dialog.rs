@@ -128,6 +128,24 @@ impl Dialogs {
         let (tx, rx) = channel();
         let folder = matches!(kind, Kind::PickFolder);
         let save = matches!(kind, Kind::SaveFile);
+        if !save {
+            let sender = tx.clone();
+            let ctx = self.ctx.clone();
+            let opened = rustudio_core::ios::pick(
+                folder,
+                false,
+                Box::new(move |paths| {
+                    let _ = sender.send(paths.into_iter().next());
+                    if let Some(ctx) = ctx {
+                        ctx.request_repaint();
+                    }
+                }),
+            );
+            if opened {
+                self.pending = Some((purpose, rx));
+                return true;
+            }
+        }
         self.ios = Some(crate::ios_picker::Picker::new(dialog, folder, save, crate::ios_picker::Reply::One(tx)));
         self.pending = Some((purpose, rx));
         true
@@ -139,7 +157,21 @@ impl Dialogs {
             return false;
         }
         let (tx, rx) = channel();
-        self.ios = Some(crate::ios_picker::Picker::new(dialog, false, false, crate::ios_picker::Reply::Many(tx)));
+        let sender = tx.clone();
+        let ctx = self.ctx.clone();
+        let opened = rustudio_core::ios::pick(
+            false,
+            true,
+            Box::new(move |paths| {
+                let _ = sender.send(paths);
+                if let Some(ctx) = ctx {
+                    ctx.request_repaint();
+                }
+            }),
+        );
+        if !opened {
+            self.ios = Some(crate::ios_picker::Picker::new(dialog, false, false, crate::ios_picker::Reply::Many(tx)));
+        }
         self.pending_multi = Some((purpose, rx));
         true
     }

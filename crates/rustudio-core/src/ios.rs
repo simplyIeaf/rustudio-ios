@@ -33,6 +33,12 @@ unsafe extern "C" {
     fn class_addMethod(class: Id, selector: Id, imp: *const c_void, types: *const c_char) -> bool;
 }
 
+#[link(name = "UIKit", kind = "framework")]
+unsafe extern "C" {}
+
+#[link(name = "UniformTypeIdentifiers", kind = "framework")]
+unsafe extern "C" {}
+
 #[link(name = "CoreText", kind = "framework")]
 unsafe extern "C" {
     static kCTFontURLAttribute: *const c_void;
@@ -50,6 +56,10 @@ unsafe extern "C" {
 static LAST_INSETS: Mutex<[f32; 4]> = Mutex::new([0.0; 4]);
 static KEYBOARD_POINTS: AtomicU64 = AtomicU64::new(0);
 static OBSERVER: Once = Once::new();
+static PICKER_DELEGATE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+static PICK_DONE: Mutex<Option<PickCallback>> = Mutex::new(None);
+
+pub type PickCallback = Box<dyn FnOnce(Vec<PathBuf>) + Send>;
 
 unsafe fn imp<F: Copy>() -> F {
     let f = objc_msgSend as unsafe extern "C" fn();
@@ -76,6 +86,26 @@ unsafe fn msg1(receiver: Id, name: &CStr, a: Id) -> Id {
 
 unsafe fn msg_f64(receiver: Id, name: &CStr) -> f64 {
     let f: unsafe extern "C" fn(Id, Id) -> f64 = unsafe { imp() };
+    unsafe { f(receiver, selector(name)) }
+}
+
+unsafe fn msg_isize(receiver: Id, name: &CStr) -> isize {
+    let f: unsafe extern "C" fn(Id, Id) -> isize = unsafe { imp() };
+    unsafe { f(receiver, selector(name)) }
+}
+
+unsafe fn msg_index(receiver: Id, name: &CStr, index: usize) -> Id {
+    let f: unsafe extern "C" fn(Id, Id, usize) -> Id = unsafe { imp() };
+    unsafe { f(receiver, selector(name), index) }
+}
+
+unsafe fn msg_bool(receiver: Id, name: &CStr) -> bool {
+    let f: unsafe extern "C" fn(Id, Id) -> bool = unsafe { imp() };
+    unsafe { f(receiver, selector(name)) }
+}
+
+unsafe fn msg_text(receiver: Id, name: &CStr) -> *const c_char {
+    let f: unsafe extern "C" fn(Id, Id) -> *const c_char = unsafe { imp() };
     unsafe { f(receiver, selector(name)) }
 }
 
@@ -118,6 +148,11 @@ unsafe fn key_window() -> Id {
 
 unsafe fn screen_scale() -> f64 {
     unsafe { msg_f64(msg0(class(c"UIScreen"), c"mainScreen"), c"scale") }
+}
+
+pub fn is_ipad() -> bool {
+    static IPAD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *IPAD.get_or_init(|| unsafe { msg_isize(msg0(class(c"UIDevice"), c"currentDevice"), c"userInterfaceIdiom") == 1 })
 }
 
 pub fn safe_insets(ppp: f32) -> Option<[f32; 4]> {
@@ -280,4 +315,101 @@ pub fn font_files() -> Vec<PathBuf> {
         }
     }
     found
+}
+
+fn finish_pick(paths: Vec<PathBuf>) {
+    let done = PICK_DONE.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(done) = done {
+        done(paths);
+    }
+}
+
+extern "C" fn documents_picked(_this: Id, _command: Id, _picker: Id, urls: Id) {
+    let mut paths = Vec::new();
+    unsafe {
+        let count = msg_isize(urls, c"count") as usize;
+        for i in 0..count {
+            let url = msg_index(urls, c"objectAtIndex:", i);
+            if url.is_null() {
+                continue;
+            }
+            msg_bool(url, c"startAccessingSecurityScopedResource");
+            let raw = msg_text(msg0(url, c"path"), c"UTF8String");
+            if !raw.is_null() {
+                paths.push(PathBuf::from(CStr::from_ptr(raw).to_string_lossy().into_owned()));
+            }
+        }
+    }
+    finish_pick(paths);
+}
+
+extern "C" fn picker_cancelled(_this: Id, _command: Id, _picker: Id) {
+    finish_pick(Vec::new());
+}
+
+fn picker_delegate() -> Id {
+    *PICKER_DELEGATE.get_or_init(|| unsafe {
+        let delegate_class = objc_allocateClassPair(class(c"NSObject"), c"RustudioPickerDelegate".as_ptr(), 0);
+        if delegate_class.is_null() {
+            return 0;
+        }
+        let picked = documents_picked as extern "C" fn(Id, Id, Id, Id) as *const c_void;
+        let cancelled = picker_cancelled as extern "C" fn(Id, Id, Id) as *const c_void;
+        class_addMethod(delegate_class, selector(c"documentPicker:didPickDocumentsAtURLs:"), picked, c"v@:@@".as_ptr());
+        class_addMethod(delegate_class, selector(c"documentPickerWasCancelled:"), cancelled, c"v@:@".as_ptr());
+        objc_registerClassPair(delegate_class);
+        msg0(msg0(delegate_class, c"alloc"), c"init") as usize
+    }) as Id
+}
+
+unsafe fn top_view_controller() -> Id {
+    unsafe {
+        let window = key_window();
+        if window.is_null() {
+            return std::ptr::null_mut();
+        }
+        let mut top = msg0(window, c"rootViewController");
+        while !top.is_null() {
+            let next = msg0(top, c"presentedViewController");
+            if next.is_null() {
+                break;
+            }
+            top = next;
+        }
+        top
+    }
+}
+
+pub fn pick(folder: bool, multiple: bool, done: PickCallback) -> bool {
+    if !on_main_thread() {
+        return false;
+    }
+    unsafe {
+        let delegate = picker_delegate();
+        let top = top_view_controller();
+        if delegate.is_null() || top.is_null() {
+            return false;
+        }
+        let identifier = if folder { c"public.folder" } else { c"public.item" };
+        let content_type = msg1(class(c"UTType"), c"typeWithIdentifier:", nsstring(identifier));
+        if content_type.is_null() {
+            return false;
+        }
+        let list: unsafe extern "C" fn(Id, Id, *const Id, usize) -> Id = imp();
+        let types = list(class(c"NSArray"), selector(c"arrayWithObjects:count:"), &content_type, 1);
+        let picker = msg1(msg0(class(c"UIDocumentPickerViewController"), c"alloc"), c"initForOpeningContentTypes:", types);
+        if picker.is_null() {
+            return false;
+        }
+        let set_flag: unsafe extern "C" fn(Id, Id, bool) = imp();
+        set_flag(picker, selector(c"setAllowsMultipleSelection:"), multiple);
+        msg1(picker, c"setDelegate:", delegate);
+        match PICK_DONE.lock() {
+            Ok(mut slot) => *slot = Some(done),
+            Err(_) => return false,
+        }
+        let present: unsafe extern "C" fn(Id, Id, Id, bool, Id) = imp();
+        present(top, selector(c"presentViewController:animated:completion:"), picker, true, std::ptr::null_mut());
+    }
+    true
 }

@@ -290,6 +290,10 @@ pub fn wgpu_options(bench_mode: bool) -> egui_wgpu::WgpuConfiguration {
             // while the render thread freed a buffer).
             // WGPU_VALIDATION=1 / WGPU_DEBUG=1 still turn them on.
             setup.instance_descriptor.flags = egui_wgpu::wgpu::InstanceFlags::empty().with_env();
+            #[cfg(target_os = "ios")]
+            {
+                setup.instance_descriptor.backends = egui_wgpu::wgpu::Backends::METAL;
+            }
             let descriptor = setup.device_descriptor.clone();
             // A real GPU before a software one, a native API before
             // OpenGL (gpu_caps::rank_adapters): on Windows an HD 4600's GL
@@ -334,7 +338,7 @@ pub fn wgpu_options(bench_mode: bool) -> egui_wgpu::WgpuConfiguration {
             // for a few frames after each camera move.
             present_mode: if bench_mode || std::env::var_os("RUSTUDIO_CONTROL").is_some() {
                 egui_wgpu::wgpu::PresentMode::AutoNoVsync
-            } else if interactive_mailbox() {
+            } else if interactive_mailbox() && !cfg!(target_os = "ios") {
                 // Studio presents without waiting for the refresh (its
                 // D3D11 frames run past the display rate with a higher
                 // TaskSchedulerTargetFps) and paces them with its own

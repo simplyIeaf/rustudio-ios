@@ -1040,7 +1040,7 @@ pub fn weak_gpu() -> bool {
 
 /// A Performance row's default when nothing is saved or set.
 fn choice_default(key: &str) -> Option<&'static str> {
-    (key == "quality" && weak_gpu()).then_some("automatic")
+    (key == "quality" && (weak_gpu() || cfg!(target_os = "ios"))).then_some("automatic")
 }
 
 pub fn performance_choice(key: &str) -> usize {
@@ -1170,8 +1170,18 @@ pub fn mobile_ui() -> bool {
     match MOBILE_UI_OVERRIDE.load(std::sync::atomic::Ordering::Relaxed) {
         1 => false,
         2 => true,
-        _ => cfg!(target_os = "ios"),
+        _ => default_mobile_ui(),
     }
+}
+
+#[cfg(target_os = "ios")]
+fn default_mobile_ui() -> bool {
+    !crate::ios::is_ipad()
+}
+
+#[cfg(not(target_os = "ios"))]
+fn default_mobile_ui() -> bool {
+    false
 }
 
 pub fn set_mobile_ui(enabled: bool) {
