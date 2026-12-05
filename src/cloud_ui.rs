@@ -356,6 +356,8 @@ pub struct CloudUi {
     /// the place (and so its PlaceId / GameId) is in, as Studio only lets Play
     /// run on a loaded DataModel.
     play_when_loaded: Option<rustudio_engine::runtime::RunMode>,
+    warmup: Option<(std::time::Instant, u32)>,
+    warmup_doc: u64,
     /// The live session that ended while its document stays open.
     ended_live: Option<live_status::EndedLive>,
     /// Team Create account-risk confirmation pending before joining a live session.
@@ -476,6 +478,8 @@ impl CloudUi {
             picker_when_ready: None,
             opening: 0,
             play_when_loaded: None,
+            warmup: None,
+            warmup_doc: 0,
             ended_live: None,
             tc_confirm: None,
             tc_risk_accepted: std::env::var_os("RUSTUDIO_TC_SKIP_WARNING").is_some()
@@ -894,6 +898,7 @@ impl Editor {
         if self.cloud.jobs == 0 {
             self.cloud.opening = 0;
         }
+        self.warmup_tick(ctx);
         if !self.place_loading() {
             if let Some(mode) = self.cloud.play_when_loaded.take() {
                 self.start_play(mode);
@@ -906,6 +911,54 @@ impl Editor {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.cloud.window_title = title;
         }
+    }
+
+    fn warmup_tick(&mut self, ctx: &egui::Context) {
+        let doc = self.game.doc.id;
+        if self.cloud.warmup_doc != doc {
+            self.cloud.warmup_doc = doc;
+            let on_start_page = self.start.visible && doc == self.start.doc_id;
+            let harness = self.harness.run.screenshot.is_some()
+                || self.harness.selftest.is_some()
+                || self.harness.run.bench.is_some();
+            if !on_start_page && !harness {
+                self.cloud.warmup = Some((std::time::Instant::now(), 0));
+            }
+        }
+        let Some((since, frames)) = self.cloud.warmup else { return };
+        let frames = frames + 1;
+        let settled = !self.place_fetching()
+            && !self.game.assets.busy()
+            && !self.game.lighting.sky_pending()
+            && !self.game.lighting.lightgrid_pending();
+        if (settled && frames >= 4) || since.elapsed().as_secs() >= 45 {
+            self.cloud.warmup = None;
+            ctx.request_repaint();
+            return;
+        }
+        self.cloud.warmup = Some((since, frames));
+        let name = if self.game.doc.title.is_empty() { "place".to_string() } else { self.game.doc.title.clone() };
+        let width = (ctx.content_rect().width() - 48.0).clamp(240.0, 360.0);
+        egui::Modal::new(egui::Id::new("place_warmup_modal"))
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::PANEL_DARK)
+                    .stroke(egui::Stroke::new(1.0, theme::DIVIDER))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(22.0),
+            )
+            .show(ctx, |ui| {
+                ui.set_width(width);
+                ui.vertical_centered(|ui| {
+                    ui.label(RichText::new(&name).size(17.0).strong().color(theme::TEXT));
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        ui.spinner();
+                        ui.label(RichText::new("Loading the world…").color(theme::TEXT_DIM));
+                    });
+                });
+            });
+        ctx.request_repaint();
     }
 
     fn set_cloud_document(&mut self, o: Opened) {
@@ -1013,6 +1066,9 @@ impl Editor {
     /// a live join before its DataModel is in. Its PlaceId / GameId (set at
     /// Play from the document's origin) aren't known until then.
     pub fn place_loading(&self)->bool {
+        self.place_fetching() || self.cloud.warmup.is_some()
+    }
+    fn place_fetching(&self)->bool {
         self.cloud.open_when_ready.is_some()
             || self.cloud.opening > 0
             || self.cloud.opened.is_some()

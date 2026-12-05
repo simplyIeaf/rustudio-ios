@@ -31,6 +31,8 @@ unsafe extern "C" {
     fn objc_allocateClassPair(superclass: Id, name: *const c_char, extra: usize) -> Id;
     fn objc_registerClassPair(class: Id);
     fn class_addMethod(class: Id, selector: Id, imp: *const c_void, types: *const c_char) -> bool;
+    fn class_addProtocol(class: Id, protocol: Id) -> bool;
+    fn objc_getProtocol(name: *const c_char) -> Id;
 }
 
 #[link(name = "UIKit", kind = "framework")]
@@ -58,6 +60,17 @@ static KEYBOARD_POINTS: AtomicU64 = AtomicU64::new(0);
 static OBSERVER: Once = Once::new();
 static PICKER_DELEGATE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
 static PICK_DONE: Mutex<Option<PickCallback>> = Mutex::new(None);
+
+static KEY_INPUT: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+static KEYBOARD_WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static TYPED: Mutex<Vec<Typed>> = Mutex::new(Vec::new());
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Typed {
+    Text(String),
+    Backspace,
+    Enter,
+}
 
 pub type PickCallback = Box<dyn FnOnce(Vec<PathBuf>) + Send>;
 
@@ -412,4 +425,112 @@ pub fn pick(folder: bool, multiple: bool, done: PickCallback) -> bool {
         present(top, selector(c"presentViewController:animated:completion:"), picker, true, std::ptr::null_mut());
     }
     true
+}
+
+extern "C" fn key_input_yes(_this: Id, _command: Id) -> bool {
+    true
+}
+
+extern "C" fn key_input_zero(_this: Id, _command: Id) -> isize {
+    0
+}
+
+extern "C" fn key_input_off(_this: Id, _command: Id) -> isize {
+    1
+}
+
+extern "C" fn key_input_insert(_this: Id, _command: Id, text: Id) {
+    unsafe {
+        if text.is_null() {
+            return;
+        }
+        let raw = msg_text(text, c"UTF8String");
+        if raw.is_null() {
+            return;
+        }
+        let value = CStr::from_ptr(raw).to_string_lossy().into_owned();
+        if let Ok(mut queue) = TYPED.lock() {
+            for (index, part) in value.split('\n').enumerate() {
+                if index > 0 {
+                    queue.push(Typed::Enter);
+                }
+                if !part.is_empty() {
+                    queue.push(Typed::Text(part.to_owned()));
+                }
+            }
+        }
+    }
+}
+
+extern "C" fn key_input_delete(_this: Id, _command: Id) {
+    if let Ok(mut queue) = TYPED.lock() {
+        queue.push(Typed::Backspace);
+    }
+}
+
+unsafe fn key_input_view() -> Id {
+    *KEY_INPUT.get_or_init(|| unsafe {
+        let view_class = objc_allocateClassPair(class(c"UIView"), c"RustudioKeyInput".as_ptr(), 0);
+        if view_class.is_null() {
+            return 0;
+        }
+        let yes = key_input_yes as extern "C" fn(Id, Id) -> bool as *const c_void;
+        let zero = key_input_zero as extern "C" fn(Id, Id) -> isize as *const c_void;
+        let off = key_input_off as extern "C" fn(Id, Id) -> isize as *const c_void;
+        let insert = key_input_insert as extern "C" fn(Id, Id, Id) as *const c_void;
+        let delete = key_input_delete as extern "C" fn(Id, Id) as *const c_void;
+        class_addMethod(view_class, selector(c"canBecomeFirstResponder"), yes, c"c@:".as_ptr());
+        class_addMethod(view_class, selector(c"hasText"), yes, c"c@:".as_ptr());
+        class_addMethod(view_class, selector(c"insertText:"), insert, c"v@:@".as_ptr());
+        class_addMethod(view_class, selector(c"deleteBackward"), delete, c"v@:".as_ptr());
+        class_addMethod(view_class, selector(c"keyboardType"), zero, c"q@:".as_ptr());
+        class_addMethod(view_class, selector(c"returnKeyType"), zero, c"q@:".as_ptr());
+        class_addMethod(view_class, selector(c"autocapitalizationType"), zero, c"q@:".as_ptr());
+        class_addMethod(view_class, selector(c"autocorrectionType"), off, c"q@:".as_ptr());
+        class_addMethod(view_class, selector(c"spellCheckingType"), off, c"q@:".as_ptr());
+        class_addMethod(view_class, selector(c"smartQuotesType"), off, c"q@:".as_ptr());
+        class_addMethod(view_class, selector(c"smartDashesType"), off, c"q@:".as_ptr());
+        for protocol in [c"UIKeyInput", c"UITextInputTraits"] {
+            let found = objc_getProtocol(protocol.as_ptr());
+            if !found.is_null() {
+                class_addProtocol(view_class, found);
+            }
+        }
+        objc_registerClassPair(view_class);
+        msg0(msg0(view_class, c"alloc"), c"init") as usize
+    }) as Id
+}
+
+pub fn set_keyboard(wanted: bool, tapped: bool) {
+    if !on_main_thread() {
+        return;
+    }
+    install_keyboard_observer();
+    let was = KEYBOARD_WANTED.swap(wanted, Ordering::Relaxed);
+    unsafe {
+        let view = key_input_view();
+        if view.is_null() {
+            return;
+        }
+        if wanted {
+            if msg0(view, c"superview").is_null() {
+                let window = key_window();
+                if window.is_null() {
+                    KEYBOARD_WANTED.store(false, Ordering::Relaxed);
+                    return;
+                }
+                msg1(window, c"addSubview:", view);
+            }
+            let showing = msg_bool(view, c"isFirstResponder");
+            if !showing && (!was || tapped) && !msg_bool(view, c"becomeFirstResponder") {
+                KEYBOARD_WANTED.store(false, Ordering::Relaxed);
+            }
+        } else if was {
+            msg_bool(view, c"resignFirstResponder");
+        }
+    }
+}
+
+pub fn take_typed() -> Vec<Typed> {
+    TYPED.lock().map(|mut queue| std::mem::take(&mut *queue)).unwrap_or_default()
 }

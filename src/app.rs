@@ -3091,6 +3091,23 @@ impl eframe::App for RustudioApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        #[cfg(target_os = "ios")]
+        {
+            let typed = rustudio_core::ios::take_typed();
+            if !typed.is_empty() {
+                let ctx = ui.ctx().clone();
+                ctx.input_mut(|i| {
+                    for item in typed {
+                        match item {
+                            rustudio_core::ios::Typed::Text(text) => i.events.push(egui::Event::Text(text)),
+                            rustudio_core::ios::Typed::Backspace => push_key(i, egui::Key::Backspace),
+                            rustudio_core::ios::Typed::Enter => push_key(i, egui::Key::Enter),
+                        }
+                    }
+                });
+                ctx.request_repaint();
+            }
+        }
         rustudio_render::gpu_health::check();
         // The driver's pipeline cache goes to disk once a burst of pipeline
         // builds is over (pipeline_cache.rs): the next start skips them.
@@ -3117,6 +3134,16 @@ impl RustudioApp {
     /// Work due between frames: plugin ticks, and while the compositor sends
     /// no redraws (`hidden`: another workspace, minimized) the playtest and
     /// Team Create, which Studio keeps running behind other windows.
+    pub fn on_resumed(&mut self) {
+        let now = Instant::now();
+        self.ed.last_frame = now;
+        self.last_hidden_tick = now;
+        self.ed.fps = 60.0;
+        if let Some(ctx) = &self.egui_ctx {
+            ctx.request_repaint();
+        }
+    }
+
     pub fn tick_between_frames(&mut self, now: Instant, hidden: bool) -> Option<Instant> {
         let plugins = self.tick_plugins_between_frames(now);
         let hidden = if hidden { self.hidden_tick(now) } else { None };
@@ -3462,6 +3489,9 @@ impl RustudioApp {
             self.finish_frame(&ctx, frame_start, dt);
             return;
         }
+        if cfg!(any(target_os = "android", target_os = "ios")) {
+            ed.draw_edit_fly_pad(&ctx);
+        }
 
         {
             let _p = rustudio_core::bench::scope("editor_chrome");
@@ -3720,6 +3750,12 @@ impl RustudioApp {
     fn finish_frame(&mut self, ctx: &egui::Context, frame_start: Instant, dt: f32) {
         let ctx = ctx.clone();
         let ed = &mut self.ed;
+        #[cfg(target_os = "ios")]
+        {
+            let wanted = ctx.egui_wants_keyboard_input() || ed.game.gui.focus.is_some();
+            let tapped = ctx.input(|i| i.pointer.any_pressed());
+            rustudio_core::ios::set_keyboard(wanted, tapped);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if !ed.viewport_fullscreen.hiding_chrome() {
             ed.export_jobs.modal(&ctx, rustudio_core::rustudio_settings::mobile_ui());
@@ -4247,5 +4283,18 @@ fn set_starter_gui_shown_in(doc: &mut Document, shown: bool) {
             vec![(sg, rbx_dom_weak::ustr("ShowDevelopmentGui"), rbx_dom_weak::types::Variant::Bool(shown))],
             None,
         );
+    }
+}
+
+#[cfg(target_os = "ios")]
+fn push_key(input: &mut egui::InputState, key: egui::Key) {
+    for pressed in [true, false] {
+        input.events.push(egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
     }
 }

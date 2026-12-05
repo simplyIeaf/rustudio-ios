@@ -1040,7 +1040,7 @@ pub fn weak_gpu() -> bool {
 
 /// A Performance row's default when nothing is saved or set.
 fn choice_default(key: &str) -> Option<&'static str> {
-    (key == "quality" && (weak_gpu() || cfg!(target_os = "ios"))).then_some("automatic")
+    (key == "quality" && weak_gpu() && !cfg!(target_os = "ios")).then_some("automatic")
 }
 
 pub fn performance_choice(key: &str) -> usize {

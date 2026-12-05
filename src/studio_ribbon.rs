@@ -337,8 +337,6 @@ impl Editor {
                 self.mcp_top_button(ui);
                 // (and File Sync left of MCP)
                 self.file_sync_top_button(ui);
-                // (and Roblox AI Assistant left of File Sync)
-                self.assistant_top_button(ui);
             });
         });
     }

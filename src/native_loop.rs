@@ -118,10 +118,19 @@ const HIDDEN_AFTER: Duration = Duration::from_millis(250);
 
 impl ApplicationHandler<UserEvent> for NativeLoop<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        self.pace_next = None;
+        self.refresh_mhz = None;
+        self.idle_since = None;
+        self.redraw_wanted = None;
+        if let Some(app) = self.app_handle.borrow().as_ref().and_then(Weak::upgrade) {
+            app.borrow_mut().on_resumed();
+        }
         self.eframe.resumed(event_loop);
     }
 
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.pace_next = None;
+        self.redraw_wanted = None;
         self.root_window = None;
         self.wheel_received = None;
         self.last_wheel = None;

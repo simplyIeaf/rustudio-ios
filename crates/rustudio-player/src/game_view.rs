@@ -2639,6 +2639,10 @@ impl Game {
             (rustudio_core::rustudio_settings::performance_value("quality") == "automatic")
                 .then(|| self.automatic_quality.profile())
         };
+        #[cfg(target_os = "ios")]
+        if prof.is_none() {
+            prof = Some(rustudio_render::quality::Profile::at(5));
+        }
         // On WASM:
         // - Mobile caps automatic quality at level 3 to stay under iOS Safari's
         //   per-tab Jetsam memory limit.

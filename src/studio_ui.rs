@@ -277,6 +277,7 @@ pub const VIEW: &[M] = &[
     I("Zoom Out", "Ctrl+-", "zoom_out"),
     I("Viewport Fullscreen", "F11", "full_screen"),
     I("Mobile UI", "", "mobile_ui"),
+    I("AI Assistant", "Ctrl+J", "panel_assistant"),
     S,
     I("Show View Selector", "", "view_selector"),
     I("Show Wind Direction", "", "wind_direction"),
@@ -349,7 +350,6 @@ pub const TEST: &[M] = &[
 ];
 
 pub const WINDOW: &[M] = &[
-    I("AI Assistant", "Ctrl+J", "panel_assistant"),
     I("Toolbox", "", "toolbox"),
     I("File Sync", "", "file_sync"),
     I("Properties", "", "panel_properties"),
